@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — 2026-12-02
+
+- Simplified the GTK dialog, fallback UI, and plugin menu; removed live preview and unused `.xopt` export code.
+- Simplified config and preset unit persistence, and pre-selected matching presets when opening the dialog.
+- Fixed macOS UAT issues: pass plain text to `app.openDialog`, show the OS-appropriate Undo shortcut, and document the macOS bundle fallback.
+- Added Lua 5.5 syntax/test checks and GTK smoke tests in CI.
+
 ## 0.1.0 — 2026-11-03
 
 First release. Tested on Xournal++ 1.3.7 (Fedora) with lua-lgi 0.9.2.
