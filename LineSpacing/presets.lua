@@ -249,10 +249,10 @@ function Store:save()
   local f, err = io.open(tmp, "w")
   if not f then return false, err end
   local ok, werr = f:write(M.encode(self.data))
-  f:close()
-  if not ok then
+  local closed, cerr = f:close()
+  if not ok or not closed then
     os.remove(tmp)
-    return false, werr
+    return false, werr or cerr
   end
   local rok, rerr = os.rename(tmp, self.path)
   if not rok then return false, rerr end

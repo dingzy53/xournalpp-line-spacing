@@ -127,4 +127,23 @@ return {
     T.eq(presets.decode("return " .. ("{"):rep(100) .. ("}"):rep(100)), nil)
     T.eq(presets.decode("-- comment\nreturn { ['presets'] = {}; unit = 'mm' }").unit, "mm")
   end },
+
+  { "a failed close cannot replace the saved presets", function(T)
+    local store = presets.open(T.tmpdir())
+    T.ok(store:put("Keep", style(25)))
+    local old, open = T.readFile(store.path), io.open
+    io.open = function(path, mode)
+      if mode ~= "w" then return open(path, mode) end
+      local f = assert(open(path, mode))
+      return {
+        write = function() return f:write("partial") end,
+        close = function() f:close(); return nil, "disk full" end,
+      }
+    end
+    local ok, err = store:put("Lost", style(18))
+    io.open = open
+    T.eq(ok, false)
+    T.eq(err, "disk full")
+    T.eq(T.readFile(store.path), old)
+  end },
 }
