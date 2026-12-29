@@ -67,8 +67,8 @@ local function steps()
   check(gtk ~= nil, "GTK bindings load inside Xournal++ (" .. tostring(gtk and gtk.binding or err) .. ")")
   if gtk then
     local presets = require("presets")
-    local dir = os.getenv("LS_OUT") .. ".presets"
-    os.execute("mkdir -p '" .. dir .. "'")
+    local dir = os.getenv("LS_OUT") .. ".plugin's presets"
+    assert(gtk.GLib.mkdir_with_parents(dir, 448) == 0, "cannot create test settings folder")
     local store = presets.open(dir, app.glib_rename)
     check(store:setUnit("in"), "write initial presets with host rename")
     local d = require("ui.dialog").open({

@@ -30,7 +30,7 @@ local app, fake = fakeapp.new({
   { format = "ruled", config = "r1=18,lw=1.5,f1=ff0000" },
 }, 1)
 
-local dir = os.tmpname(); os.remove(dir); os.execute("mkdir -p " .. dir)
+local dir = assert(GLib.dir_make_tmp("line-spacing-XXXXXX"))
 local store = presets.open(dir)
 local ctx = {
   app = app, store = store, gtk = gtk,
@@ -103,6 +103,7 @@ check(w.status.label:find("denied", 1, true), "unit errors from loading presets 
 check(store:getUnit() == "mm", "failed unit changes never update the store")
 d.close(); pump()
 
-os.execute("rm -rf " .. dir)
+os.remove(dir .. "/" .. presets.FILE_NAME)
+assert(os.remove(dir))
 print(failures == 0 and "ALL OK" or (failures .. " failure(s)"))
 os.exit(failures == 0 and 0 or 1)
