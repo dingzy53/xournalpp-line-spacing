@@ -22,6 +22,19 @@ mv "$dest" "$root/original"
 
 scripts/install.sh --copy >/dev/null
 diff -r LineSpacing "$dest"
+mkdir "$root/bin"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$root/bin/cp"
+chmod +x "$root/bin/cp"
+if PATH="$root/bin:$PATH" scripts/install.sh --copy >/dev/null 2>&1; then exit 1; fi
+diff -r LineSpacing "$dest"
+cat > "$root/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == */new ]]; then exit 1; fi
+exec "$REAL_MV" "$@"
+EOF
+chmod +x "$root/bin/mv"
+if REAL_MV="$(command -v mv)" PATH="$root/bin:$PATH" scripts/install.sh >/dev/null 2>&1; then exit 1; fi
+diff -r LineSpacing "$dest"
 touch "$dest/ui/.local-notes"
 if scripts/install.sh --uninstall >/dev/null 2>&1; then exit 1; fi
 test -f "$dest/ui/.local-notes"

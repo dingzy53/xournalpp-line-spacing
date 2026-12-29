@@ -50,12 +50,30 @@ case "${1:-}" in
     rm -rf "$dest"
     echo "Removed $dest (presets in plugin-settings/LineSpacing are kept)"
     exit 0 ;;
-  --copy)
-    mkdir -p "$dest_dir"; rm -rf "$dest"; cp -r "$src" "$dest" ;;
-  "")
-    mkdir -p "$dest_dir"; rm -rf "$dest"; ln -s "$src" "$dest" ;;
+  --copy|"") ;;
   *) echo "usage: $0 [--copy|--uninstall]" >&2; exit 2 ;;
 esac
+
+mkdir -p "$dest_dir"
+stage=$(mktemp -d "$dest_dir/.LineSpacing.XXXXXXXX")
+cleanup() {
+  if [[ -e "$stage/old" || -L "$stage/old" ]]; then
+    if [[ -e "$dest" || -L "$dest" ]] || ! mv "$stage/old" "$dest"; then
+      echo "Previous plugin kept at $stage/old" >&2
+      return
+    fi
+  fi
+  rm -rf "$stage"
+}
+trap cleanup EXIT
+if [[ ${1:-} == --copy ]]; then
+  cp -R "$src" "$stage/new"
+else
+  ln -s "$src" "$stage/new"
+fi
+if [[ -e "$dest" || -L "$dest" ]]; then mv "$dest" "$stage/old"; fi
+mv "$stage/new" "$dest"
+rm -rf "$stage/old"
 echo "Installed to $dest"
 
 if [[ "$dest_dir" == "$native_dir" ]] && ! lua -e 'require("lgi")' >/dev/null 2>&1; then
