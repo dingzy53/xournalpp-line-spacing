@@ -104,7 +104,20 @@ local function steps()
 
   -- 5. persist
   app.activateAction("save")
-  coroutine.yield("wait")
+  -- Saving is asynchronous. While the title still has the modified marker,
+  -- Xournal++ can ignore the following new-file action.
+  for _ = 1, 20 do
+    coroutine.yield("wait")
+    local saving = false
+    if gtk then
+      for _, w in ipairs(gtk.Gtk.Window.list_toplevels()) do
+        if w.visible and gtk.Gtk.ApplicationWindow:is_type_of(w) and (w.title or ""):sub(1, 1) == "*" then
+          saving = true
+        end
+      end
+    end
+    if not saving then break end
+  end
 
   -- 6. new document with a style (saved doc -> no prompt -> synchronous)
   local g = require("ui.gtk").load()
