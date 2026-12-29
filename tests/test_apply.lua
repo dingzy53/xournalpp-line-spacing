@@ -186,4 +186,33 @@ return {
     fake.current = 3
     T.ok(not apply.applyStyle(app, style30(), "current"))
   end },
+
+  { "a failed background change reports partial progress and restores the page", function(T)
+    local app, fake = fakeapp.new(doc(), 1)
+    local change = app.changeCurrentPageBackground
+    app.changeCurrentPageBackground = function(...)
+      if fake.current == 3 then error("background unavailable") end
+      return change(...)
+    end
+    local result, err = apply.applyStyle(app, style30(), "all")
+    T.eq(result, nil)
+    T.ok(err:find("background unavailable") and err:find("1 page"), err)
+    T.eq(fake.undoCount, 1)
+    T.eq(fake.current, 1)
+    T.eq(fake.calls[#fake.calls], "scrollToPage(1)")
+  end },
+
+  { "a failed page switch does not apply to the wrong page", function(T)
+    local app, fake = fakeapp.new(doc(), 3)
+    local switch = app.setCurrentPage
+    app.setCurrentPage = function(n)
+      switch(n)
+      if n == 1 then error("cannot switch") end
+    end
+    local result, err = apply.applyStyle(app, style30(), "all")
+    T.eq(result, nil)
+    T.ok(err:find("cannot switch"), err)
+    T.eq(fake.undoCount, 0)
+    T.eq(fake.current, 3)
+  end },
 }

@@ -103,7 +103,7 @@ function M.applyPageType(app, format, cfg, target, opts, style)
     end
   end
 
-  for _, n in ipairs(pagesToVisit) do
+  local function visit(n)
     local p = snap.pages[n]
     if M.isBackgroundPage(p.format) and not opts.includeBackgrounds then
       result.skippedBackground = result.skippedBackground + 1
@@ -111,17 +111,33 @@ function M.applyPageType(app, format, cfg, target, opts, style)
       result.unchanged = result.unchanged + 1
     else
       if n ~= snap.current or moved then
-        app.setCurrentPage(n)
         moved = true
+        app.setCurrentPage(n)
       end
       app.changeCurrentPageBackground(format, cfg)
       result.changed = result.changed + 1
     end
   end
 
+  local failure
+  for _, n in ipairs(pagesToVisit) do
+    local ok, err = pcall(visit, n)
+    if not ok then
+      failure = string.format("Page %d: %s", n, tostring(err))
+      break
+    end
+  end
   if moved then
-    app.setCurrentPage(original)
-    if app.scrollToPage then app.scrollToPage(original) end
+    local ok, err = pcall(function()
+      app.setCurrentPage(original)
+      if app.scrollToPage then app.scrollToPage(original) end
+    end)
+    if not ok then
+      failure = (failure and failure .. "\n" or "") .. "Could not restore page: " .. tostring(err)
+    end
+  end
+  if failure then
+    return nil, string.format("%s\n%d page(s) changed.", failure, result.changed)
   end
   return result
 end
