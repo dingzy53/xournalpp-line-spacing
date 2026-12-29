@@ -146,4 +146,29 @@ return {
     T.eq(err, "disk full")
     T.eq(T.readFile(store.path), old)
   end },
+
+  { "preset saves leave other temporary files alone", function(T)
+    local store = presets.open(T.tmpdir())
+    local tmp = store.path .. ".tmp"
+    local f = assert(io.open(tmp, "w"))
+    f:write("other data")
+    f:close()
+    T.ok(store:put("New", style(23)))
+    T.eq(T.readFile(tmp), "other data")
+  end },
+
+  { "failed rename removes only the new temporary file", function(T)
+    local store = presets.open(T.tmpdir())
+    local rename, tmp = os.rename
+    os.rename = function(from, to)
+      if to ~= store.path then return rename(from, to) end
+      tmp = from
+      return nil, "locked"
+    end
+    local ok, err = store:put("New", style(23))
+    os.rename = rename
+    T.eq(ok, false)
+    T.eq(err, "locked")
+    T.ok(tmp and not io.open(tmp, "r"))
+  end },
 }

@@ -245,17 +245,25 @@ end
 
 function Store:save()
   if not self.path then return true end
-  local tmp = self.path .. ".tmp"
+  -- Keep the replacement beside the destination for atomic rename, with a
+  -- different name for each writer. POSIX tmpname also creates a placeholder.
+  local ok, token = pcall(os.tmpname)
+  if not ok then return false, token end
+  if package.config:sub(1, 1) == "/" then os.remove(token) end
+  local tmp = self.path .. ".tmp-" .. token:match("[^/\\]+$")
   local f, err = io.open(tmp, "w")
   if not f then return false, err end
-  local ok, werr = f:write(M.encode(self.data))
+  local written, werr = f:write(M.encode(self.data))
   local closed, cerr = f:close()
-  if not ok or not closed then
+  if not written or not closed then
     os.remove(tmp)
     return false, werr or cerr
   end
   local rok, rerr = os.rename(tmp, self.path)
-  if not rok then return false, rerr end
+  if not rok then
+    os.remove(tmp)
+    return false, rerr
+  end
   return true
 end
 
