@@ -167,4 +167,23 @@ return {
     T.eq(fake.pages[1].config, "r1=10")
     T.eq(result, false)
   end },
+
+  { "validate the margin on every target before editing any page", function(T)
+    local app, fake = fakeapp.new({
+      { format = "lined", width = 595 },
+      { format = ":pdf", width = 30 },
+      { format = "ruled", width = 60 },
+    })
+    local result, err = apply.applyStyle(app, style30(), "all")
+    T.eq(result, nil)
+    T.ok(err:find("3") and err:find("Margin"), err)
+    T.eq(fake.undoCount, 0)
+    T.eq(fake.current, 1)
+    T.ok(apply.applyStyle(app, style30(), { from = 1, to = 2 }))
+    T.eq(fake.undoCount, 1)
+    T.ok(not apply.applyStyle(app, style30(), "all", { includeBackgrounds = true }))
+    T.eq(fake.undoCount, 1)
+    fake.current = 3
+    T.ok(not apply.applyStyle(app, style30(), "current"))
+  end },
 }

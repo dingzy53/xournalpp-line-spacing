@@ -84,13 +84,24 @@ end
 --- Apply a page type to pages.
 -- opts.includeBackgrounds: also replace PDF/image backgrounds (default false)
 -- Returns { changed = n, skippedBackground = n, unchanged = n }
-function M.applyPageType(app, format, cfg, target, opts)
+function M.applyPageType(app, format, cfg, target, opts, style)
   opts = opts or {}
   local snap = M.snapshot(app)
   local pagesToVisit = M.resolveTarget(target, snap)
   local result = { changed = 0, skippedBackground = 0, unchanged = 0 }
   local original = snap.current
   local moved = false
+
+  -- Mixed-size notebooks may have narrower pages later in the range.
+  if style and config.hasMargin(format) then
+    for _, n in ipairs(pagesToVisit) do
+      local p = snap.pages[n]
+      if opts.includeBackgrounds or not M.isBackgroundPage(p.format) then
+        local ok, err = config.validate(style, p.width)
+        if not ok then return nil, string.format("Page %d: %s", n, err) end
+      end
+    end
+  end
 
   for _, n in ipairs(pagesToVisit) do
     local p = snap.pages[n]
@@ -120,7 +131,7 @@ function M.applyStyle(app, style, target, opts)
   local ok, err = config.validate(style)
   if not ok then return nil, err end
   local format, cfg = config.fromStyle(style)
-  return M.applyPageType(app, format, cfg, target, opts)
+  return M.applyPageType(app, format, cfg, target, opts, style)
 end
 
 --- Check that the running Xournal++ honoured the config argument on the current page.

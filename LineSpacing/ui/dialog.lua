@@ -325,8 +325,6 @@ function M.open(ctx)
 
   local function doApply()
     local s = readForm()
-    local ok, err = config.validate(s, pageWidth())
-    if not ok then setStatus(err, true) return end
     local target = targetCombo.active_id or "current"
     if target == "range" then target = { from = fromSpin.value, to = toSpin.value } end
     local r, aerr = apply.applyStyle(app, s, target, { includeBackgrounds = includeBgCheck.active })
