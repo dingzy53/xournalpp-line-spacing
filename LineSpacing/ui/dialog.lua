@@ -392,6 +392,7 @@ function M.open(ctx)
   ---------------------------------------------------------------------------
   local function onFormChanged()
     if updating then return end
+    presetCombo.active = -1
     updateSensitivity()
     local s = readForm()
     spacingPtLabel.label = unit == "pt" and "" or ("= " .. units.format(s.spacing, "pt"))
@@ -399,6 +400,7 @@ function M.open(ctx)
 
   function formatCombo:on_changed()
     if updating then return end
+    presetCombo.active = -1
     local s = readForm()
     local d = config.DEFAULTS[s.format]
     if d.margin ~= nil and not config.hasMargin(style.format) then s.margin = d.margin end

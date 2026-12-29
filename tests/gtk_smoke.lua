@@ -69,6 +69,14 @@ check(not w.savePopover.visible, "save popover closes after save")
 check(presets.open(dir):get("Ten mm") ~= nil, "preset saved to disk")
 check(presets.open(dir):get("Ten mm").unit == "mm", "preset remembers unit")
 check(w.presetCombo.active_id == "Ten mm", "select saved preset by its trimmed name")
+w.spacingSpin.value = 11; pump()
+check(w.presetCombo.active_id == nil and not w.defaultBtn.sensitive and not w.deleteBtn.sensitive,
+  "editing spacing disables actions for the previously selected preset")
+w.presetCombo.active_id = "Ten mm"; pump()
+check(math.abs(w.spacingSpin.value - 10) < 0.01, "reselecting the preset restores its spacing")
+w.formatCombo.active_id = "graph"; pump()
+check(w.presetCombo.active_id == nil, "changing paper clears the previous preset")
+w.presetCombo.active_id = "Ten mm"; pump()
 
 -- 4. Apply to all pages: pdf page skipped
 w.targetCombo.active_id = "all"; pump()
