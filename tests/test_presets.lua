@@ -189,4 +189,23 @@ return {
     T.ok(not store:remove("First"))
     T.eq(presets.encode(store.data), saved)
   end },
+
+  { "two damaged preset files in one second get distinct backups", function(T)
+    local dir = T.tmpdir()
+    local path = dir .. "/presets.lua"
+    local date = os.date
+    os.date = function() return "20260203-040506" end
+    local function damage(text)
+      local f = assert(io.open(path, "w"))
+      f:write(text)
+      f:close()
+      local _, warning = presets.open(dir)
+      return warning:match("Moved to (.*)$")
+    end
+    local first, second = damage("bad one"), damage("bad two")
+    os.date = date
+    T.ok(first and second and first ~= second)
+    T.eq(T.readFile(first), "bad one")
+    T.eq(T.readFile(second), "bad two")
+  end },
 }

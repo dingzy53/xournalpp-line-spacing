@@ -212,6 +212,15 @@ end
 local Store = {}
 Store.__index = Store
 
+-- Keep the file beside the destination for atomic rename, with a different
+-- name for each writer. POSIX tmpname also creates a placeholder.
+local function uniquePath(base)
+  local ok, token = pcall(os.tmpname)
+  if not ok then return nil, token end
+  if package.config:sub(1, 1) == "/" then os.remove(token) end
+  return base .. "-" .. token:match("[^/\\]+$")
+end
+
 --- Open (or create) the preset store in directory `dir`.
 -- Returns store, warning (warning set if an existing file was unreadable and backed up).
 function M.open(dir)
@@ -231,7 +240,8 @@ function Store:load()
   f:close()
   local data, err = M.decode(text)
   if not data then
-    local backup = self.path .. ".bak-" .. os.date("%Y%m%d-%H%M%S")
+    local backup, reason = uniquePath(self.path .. ".bak-" .. os.date("%Y%m%d-%H%M%S"))
+    if not backup then return "Could not create preset backup: " .. tostring(reason) end
     os.rename(self.path, backup)
     self.data = { version = M.VERSION, unit = "pt", presets = {} }
     return "Presets file was unreadable (" .. tostring(err) .. "). Moved to " .. backup
@@ -246,12 +256,8 @@ end
 function Store:save(data)
   data = data or self.data
   if not self.path then self.data = data; return true end
-  -- Keep the replacement beside the destination for atomic rename, with a
-  -- different name for each writer. POSIX tmpname also creates a placeholder.
-  local ok, token = pcall(os.tmpname)
-  if not ok then return false, token end
-  if package.config:sub(1, 1) == "/" then os.remove(token) end
-  local tmp = self.path .. ".tmp-" .. token:match("[^/\\]+$")
+  local tmp, reason = uniquePath(self.path .. ".tmp")
+  if not tmp then return false, reason end
   local f, err = io.open(tmp, "w")
   if not f then return false, err end
   local written, werr = f:write(M.encode(data))
