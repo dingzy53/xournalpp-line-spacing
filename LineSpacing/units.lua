@@ -38,7 +38,7 @@ end
 function M.format(pt, unit)
   check(unit)
   local s = string.format("%." .. M.DIGITS[unit] .. "f", M.fromPt(pt, unit))
-  s = s:gsub("(%.%d-)0+$", "%1"):gsub("%.$", "")
+  s = s:gsub("([.,]%d-)0+$", "%1"):gsub("[.,]$", "")
   return s .. " " .. unit
 end
 

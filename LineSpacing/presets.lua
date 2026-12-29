@@ -51,7 +51,7 @@ local function serialize(v, indent)
   elseif t == "number" then
     if v ~= v or v == math.huge or v == -math.huge then return "0" end
     if math.type(v) == "integer" then return tostring(v) end
-    return string.format("%.17g", v)
+    return (string.format("%.17g", v):gsub(",", "."))
   elseif t == "boolean" then
     return tostring(v)
   elseif t == "table" then

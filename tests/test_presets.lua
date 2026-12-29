@@ -249,4 +249,23 @@ return {
     T.ok(not store:setUnit("mm"))
     T.eq(T.readFile(path .. "/file"), "keep")
   end },
+
+  { "decimal commas never split a preset number or a page setting", function(T)
+    local saved = os.setlocale(nil, "numeric")
+    local data = { presets = { { name = "A,B", unit = "pt", style = style(23.25) } } }
+    local plain = presets.encode(data)
+    if not (os.setlocale("de_DE.UTF-8", "numeric") or os.setlocale("fr_FR.UTF-8", "numeric")) then return end
+    local ok, err = pcall(function()
+      local encoded = presets.encode(data)
+      T.eq(encoded, plain)
+      local restored = presets.decode(plain).presets[1]
+      T.eq(restored.name, "A,B")
+      T.eq(restored.style.spacing, 23.25)
+      local _, cfg = config.fromStyle(restored.style)
+      T.eq(cfg, "r1=23.25")
+      T.eq(require("units").format(14, "pt"), "14 pt")
+    end)
+    os.setlocale(saved, "numeric")
+    T.ok(ok, err)
+  end },
 }

@@ -68,7 +68,7 @@ end
 
 --- Compact, locale-independent number formatting: 24 -> "24", 20.1259842 -> "20.126".
 function M.formatNumber(n)
-  local s = string.format("%.4f", n)
+  local s = string.format("%.4f", n):gsub(",", ".")
   s = s:gsub("(%.%d-)0+$", "%1"):gsub("%.$", "")
   if s == "-0" then s = "0" end
   return s
