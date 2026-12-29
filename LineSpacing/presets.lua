@@ -222,7 +222,7 @@ local function uniquePath(base)
 end
 
 --- Open (or create) the preset store in directory `dir`.
--- Returns store, warning (warning set if an existing file was unreadable and backed up).
+-- Returns store, warning. A failed read or backup leaves the store read-only.
 function M.open(dir)
   local self = setmetatable({
     path = dir and (dir .. "/" .. M.FILE_NAME) or nil,
@@ -234,15 +234,25 @@ end
 
 function Store:load()
   if not self.path then return nil end
-  local f = io.open(self.path, "r")
-  if not f then return nil end -- first run
-  local text = f:read("a")
+  self.saveError = nil
+  local function protect(message)
+    self.saveError = message .. ". Preset changes cannot be saved."
+    return self.saveError
+  end
+  local f, err, code = io.open(self.path, "r")
+  if not f then
+    if code == 2 then return nil end -- ENOENT on first run
+    return protect("Could not open presets: " .. tostring(err))
+  end
+  local text, readErr = f:read("a")
   f:close()
+  if not text then return protect("Could not read presets: " .. tostring(readErr)) end
   local data, err = M.decode(text)
   if not data then
     local backup, reason = uniquePath(self.path .. ".bak-" .. os.date("%Y%m%d-%H%M%S"))
-    if not backup then return "Could not create preset backup: " .. tostring(reason) end
-    os.rename(self.path, backup)
+    if not backup then return protect("Could not create preset backup: " .. tostring(reason)) end
+    local moved, moveErr = os.rename(self.path, backup)
+    if not moved then return protect("Could not back up presets: " .. tostring(moveErr)) end
     self.data = { version = M.VERSION, unit = "pt", presets = {} }
     return "Presets file was unreadable (" .. tostring(err) .. "). Moved to " .. backup
   end
@@ -254,6 +264,7 @@ function Store:load()
 end
 
 function Store:save(data)
+  if self.saveError then return false, self.saveError end
   data = data or self.data
   if not self.path then self.data = data; return true end
   local tmp, reason = uniquePath(self.path .. ".tmp")

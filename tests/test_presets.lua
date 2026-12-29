@@ -208,4 +208,45 @@ return {
     T.eq(T.readFile(first), "bad one")
     T.eq(T.readFile(second), "bad two")
   end },
+
+  { "a failed backup keeps the damaged file and disables overwrites", function(T)
+    local dir = T.tmpdir()
+    local path = dir .. "/presets.lua"
+    local f = assert(io.open(path, "w"))
+    f:write("recover me")
+    f:close()
+    local rename = os.rename
+    os.rename = function() return nil, "locked" end
+    local store, warning = presets.open(dir)
+    os.rename = rename
+    T.ok(warning and warning:find("locked"), tostring(warning))
+    T.ok(not store:put("New", style(23)))
+    T.eq(T.readFile(path), "recover me")
+  end },
+
+  { "a read error cannot be mistaken for an empty store", function(T)
+    local dir = T.tmpdir()
+    local original = presets.open(dir)
+    T.ok(original:put("Old", style(23)))
+    local open = io.open
+    io.open = function() return nil, "access denied", 13 end
+    local store, warning = presets.open(dir)
+    io.open = open
+    T.ok(warning and warning:find("access denied"), tostring(warning))
+    T.ok(not store:setUnit("mm"))
+    T.ok(presets.open(dir):get("Old"))
+  end },
+
+  { "a directory in place of the presets file is never moved", function(T)
+    local dir = T.tmpdir()
+    local path = dir .. "/presets.lua"
+    assert(os.execute("mkdir '" .. path .. "'"))
+    local f = assert(io.open(path .. "/file", "w"))
+    f:write("keep")
+    f:close()
+    local store, warning = presets.open(dir)
+    T.ok(warning)
+    T.ok(not store:setUnit("mm"))
+    T.eq(T.readFile(path .. "/file"), "keep")
+  end },
 }
