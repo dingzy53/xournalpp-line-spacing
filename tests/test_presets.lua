@@ -69,7 +69,7 @@ return {
     T.eq(#store:userPresets(), 0)
     T.ok(io.open(dir .. "/presets.lua", "r") == nil, "original moved away")
   end },
-  { "presets file runs sandboxed", function(T)
+  { "code in a presets file is rejected", function(T)
     local dir = T.tmpdir()
     local marker = dir .. "/pwned"
     local f = io.open(dir .. "/presets.lua", "w")
@@ -114,5 +114,17 @@ return {
     store:put("Mine", style(30), "pt")
     T.eq(store:findMatching(style(30)).name, "Mine")
     T.eq(store:findMatching(style(19)), nil)
+  end },
+
+  { "only preset data is accepted, even with no global functions", function(T)
+    T.eq(presets.decode("local data = { presets = {} }; return data"), nil)
+    T.eq(presets.decode("return { presets = (function() return {} end)() }"), nil)
+    T.eq(presets.decode("return { presets = {}, text = ('a'):rep(20) }"), nil)
+    local name = "雪 ' \\ \" -- end, while true do end \n \0012"
+    local text = presets.encode({presets = {{name = name, style = style(24.25), unit = "mm"}}})
+    T.eq(presets.decode(text).presets[1].name, name)
+    T.eq(presets.decode((text:gsub("\n", "\r\n"))).presets[1].name, name)
+    T.eq(presets.decode("return " .. ("{"):rep(100) .. ("}"):rep(100)), nil)
+    T.eq(presets.decode("-- comment\nreturn { ['presets'] = {}; unit = 'mm' }").unit, "mm")
   end },
 }

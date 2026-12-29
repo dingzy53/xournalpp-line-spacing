@@ -3,8 +3,7 @@
 --
 -- Named presets ("templates") of background styles, persisted as a Lua table literal.
 --
--- The file is loaded with an empty environment and text mode only, so a tampered
--- presets file cannot call os/io functions. Writes go to a temp file + rename.
+-- Read only the literals written by serialize. Writes use a temp file + rename.
 local config = require("config")
 local units = require("units")
 
@@ -97,11 +96,81 @@ local function sanitizePreset(p)
   return { name = p.name, style = style, unit = unit }
 end
 
+-- Even an empty Lua environment allows loops and function calls. Parse the
+-- generated subset directly, including %q escapes, without executing the file.
+local function parseData(text)
+  local pos = 1
+  local function take(pattern)
+    local first, last = text:find("^" .. pattern, pos)
+    if first then
+      pos = last + 1
+      return text:sub(first, last)
+    end
+  end
+  local function skip()
+    repeat take("%s*") until not take("%-%-[^\r\n]*")
+  end
+  local escapes = { a = "\a", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t",
+    v = "\v", ["\\"] = "\\", ['"'] = '"', ["'"] = "'", ["\n"] = "\n" }
+  local function quoted(quote)
+    local parts = {}
+    while true do
+      parts[#parts + 1] = take("[^" .. quote .. "\\\r\n]*")
+      if take(quote) then return table.concat(parts) end
+      assert(take("\\"), "unterminated string")
+      local digits = take("%d%d?%d?")
+      if digits then
+        parts[#parts + 1] = string.char(tonumber(digits))
+      elseif take("\r\n?") then
+        parts[#parts + 1] = "\n"
+      else
+        parts[#parts + 1] = assert(escapes[take(".")], "invalid string escape")
+      end
+    end
+  end
+  local function value(depth)
+    assert(depth < 32, "preset nesting too deep")
+    skip()
+    local quote = take("['\"]")
+    if quote then return quoted(quote) end
+    if take("true") then return true end
+    if take("false") then return false end
+    if not take("{") then
+      return assert(tonumber(take("[+%-%d.eE]+") or ""), "expected a preset value")
+    end
+    local result, index = {}, 1
+    skip()
+    while not take("}") do
+      local key = take("[%a_][%w_]*%s*=")
+      if key then
+        key = key:match("^[%w_]+")
+      elseif take("%[") then
+        key = value(depth + 1)
+        skip()
+        assert(take("%]%s*="), "expected ] =")
+      else
+        key, index = index, index + 1
+      end
+      result[key] = value(depth + 1)
+      skip()
+      if take("}") then break end
+      assert(take("[,;]"), "expected a field separator")
+      skip()
+    end
+    return result
+  end
+  skip()
+  assert(take("return"), "expected return")
+  local data = value(1)
+  skip()
+  if take(";") then skip() end
+  assert(pos > #text, "unexpected text after presets")
+  return data
+end
+
 --- Parse file text. Returns data table or nil, err.
 function M.decode(text)
-  local chunk, err = load(text, "=presets", "t", {})
-  if not chunk then return nil, err end
-  local ok, data = pcall(chunk)
+  local ok, data = pcall(parseData, text)
   if not ok then return nil, data end
   if type(data) ~= "table" or type(data.presets) ~= "table" then
     return nil, "presets file has no 'presets' table"
