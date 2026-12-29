@@ -117,4 +117,27 @@ return {
     lineSpacingConfigure()
     T.eq(#fake.dialogs, 3, "warning not repeated")
   end },
+
+  { "saving twice uses the host replacement API when CRT rename cannot overwrite", function(T)
+    local dir = T.tmpdir()
+    local app = loadMain(T, nil, 1, { noGtk = true, configDir = dir })
+    local store
+    package.loaded["ui.fallback"].open = function(ctx) store = ctx.store end
+    local rename = os.rename
+    app.glib_rename = function(from, to)
+      return rename(from, to)
+    end
+    os.rename = function(from, to)
+      local f = io.open(to, "r")
+      if f then f:close(); return nil, "target already exists" end
+      return rename(from, to)
+    end
+    lineSpacingConfigure()
+    local first = store:setUnit("mm")
+    local ok, err = store:setUnit("in")
+    os.rename = rename
+    T.ok(first)
+    T.ok(ok, err)
+    T.eq(require("presets").open(dir):getUnit(), "in")
+  end },
 }

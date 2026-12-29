@@ -14,7 +14,7 @@ local store, storeWarning
 local function getStore()
   if not store then
     local ok, dir = pcall(app.getFolder, "config")
-    store, storeWarning = presets.open(ok and dir or nil)
+    store, storeWarning = presets.open(ok and dir or nil, app.glib_rename)
   end
   return store
 end

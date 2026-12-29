@@ -223,9 +223,10 @@ end
 
 --- Open (or create) the preset store in directory `dir`.
 -- Returns store, warning. A failed read or backup leaves the store read-only.
-function M.open(dir)
+function M.open(dir, replace)
   local self = setmetatable({
     path = dir and (dir .. "/" .. M.FILE_NAME) or nil,
+    replace = replace, -- Xournal++ can replace an existing target on Windows.
     data = { version = M.VERSION, unit = "pt", presets = {} },
   }, Store)
   local warning = self:load()
@@ -277,7 +278,7 @@ function Store:save(data)
     os.remove(tmp)
     return false, werr or cerr
   end
-  local rok, rerr = os.rename(tmp, self.path)
+  local rok, rerr = (self.replace or os.rename)(tmp, self.path)
   if not rok then
     os.remove(tmp)
     return false, rerr

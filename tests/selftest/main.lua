@@ -69,8 +69,10 @@ local function steps()
     local presets = require("presets")
     local dir = os.getenv("LS_OUT") .. ".presets"
     os.execute("mkdir -p '" .. dir .. "'")
+    local store = presets.open(dir, app.glib_rename)
+    check(store:setUnit("in"), "write initial presets with host rename")
     local d = require("ui.dialog").open({
-      app = app, gtk = gtk, store = presets.open(dir),
+      app = app, gtk = gtk, store = store,
       notify = function(m) log("     notify: " .. m) end,
     })
     coroutine.yield()
