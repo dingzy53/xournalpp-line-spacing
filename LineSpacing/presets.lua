@@ -243,8 +243,9 @@ function Store:load()
   return nil
 end
 
-function Store:save()
-  if not self.path then return true end
+function Store:save(data)
+  data = data or self.data
+  if not self.path then self.data = data; return true end
   -- Keep the replacement beside the destination for atomic rename, with a
   -- different name for each writer. POSIX tmpname also creates a placeholder.
   local ok, token = pcall(os.tmpname)
@@ -253,7 +254,7 @@ function Store:save()
   local tmp = self.path .. ".tmp-" .. token:match("[^/\\]+$")
   local f, err = io.open(tmp, "w")
   if not f then return false, err end
-  local written, werr = f:write(M.encode(self.data))
+  local written, werr = f:write(M.encode(data))
   local closed, cerr = f:close()
   if not written or not closed then
     os.remove(tmp)
@@ -264,6 +265,7 @@ function Store:save()
     os.remove(tmp)
     return false, rerr
   end
+  self.data = data
   return true
 end
 
@@ -304,17 +306,19 @@ function Store:put(name, style, unit)
   local clean = config.copy(style)
   clean.sourceFormat = nil
   local p = { name = name, style = clean, unit = units.PT_PER[unit] and unit or "pt" }
-  local i = indexOf(self.data.presets, name)
-  if i then self.data.presets[i] = p else self.data.presets[#self.data.presets + 1] = p end
-  return self:save()
+  local data = config.copy(self.data)
+  local i = indexOf(data.presets, name)
+  data.presets[i or #data.presets + 1] = p
+  return self:save(data)
 end
 
 function Store:remove(name)
   local i = indexOf(self.data.presets, name)
   if not i then return false, "No user preset named \"" .. tostring(name) .. "\"" end
-  table.remove(self.data.presets, i)
-  if self.data.default == name then self.data.default = nil end
-  return self:save()
+  local data = config.copy(self.data)
+  table.remove(data.presets, i)
+  if data.default == name then data.default = nil end
+  return self:save(data)
 end
 
 function Store:getUnit()
@@ -324,14 +328,16 @@ end
 function Store:setUnit(unit)
   if not units.PT_PER[unit] then return false, "Unknown unit" end
   if self.data.unit == unit then return true end
-  self.data.unit = unit
-  return self:save()
+  local data = config.copy(self.data)
+  data.unit = unit
+  return self:save(data)
 end
 
 function Store:setDefault(name)
   if name ~= nil and not self:get(name) then return false, "Unknown preset" end
-  self.data.default = name
-  return self:save()
+  local data = config.copy(self.data)
+  data.default = name
+  return self:save(data)
 end
 
 function Store:getDefault()

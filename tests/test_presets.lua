@@ -171,4 +171,22 @@ return {
     T.eq(err, "locked")
     T.ok(tmp and not io.open(tmp, "r"))
   end },
+
+  { "failed persistence leaves the last saved presets and preferences intact", function(T)
+    local store = presets.open(T.tmpdir())
+    T.ok(store:put("First", style(30)))
+    T.ok(store:setDefault("First"))
+    local saved = presets.encode(store.data)
+    store.save = function() return false, "read only" end
+    T.ok(not store:put("First", style(12)))
+    T.eq(presets.encode(store.data), saved)
+    T.ok(not store:put("Other", style(15)))
+    T.eq(presets.encode(store.data), saved)
+    T.ok(not store:setDefault(nil))
+    T.eq(presets.encode(store.data), saved)
+    T.ok(not store:setUnit("mm"))
+    T.eq(presets.encode(store.data), saved)
+    T.ok(not store:remove("First"))
+    T.eq(presets.encode(store.data), saved)
+  end },
 }
