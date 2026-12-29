@@ -169,4 +169,16 @@ return {
     T.eq(fake.dialogs[1].cb, "__lineSpacingFallbackResponse")
     T.eq(fake.dialogs[1].error, false)
   end },
+
+  { "an unavailable config folder must not pretend changes were saved", function(T)
+    local app, fake = loadMain(T, nil, 1, { noGtk = true })
+    app.getFolder = function() error("configuration unavailable") end
+    local store
+    package.loaded["ui.fallback"].open = function(ctx) store = ctx.store end
+    lineSpacingConfigure()
+    T.ok(not store:setUnit("mm"))
+    T.eq(store:getUnit(), "pt")
+    T.ok(store:getDefault())
+    T.ok(fake.dialogs[1] and fake.dialogs[1].error)
+  end },
 }

@@ -14,7 +14,13 @@ local store, storeWarning
 local function getStore()
   if not store then
     local ok, dir = pcall(app.getFolder, "config")
-    store, storeWarning = presets.open(ok and dir or nil, app.glib_rename)
+    if ok and type(dir) == "string" and dir ~= "" then
+      store, storeWarning = presets.open(dir, app.glib_rename)
+    else
+      store = presets.open(nil)
+      storeWarning = "The plugin settings folder is unavailable. Preset changes cannot be saved."
+      store.saveError = storeWarning
+    end
   end
   return store
 end
