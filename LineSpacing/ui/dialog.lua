@@ -352,8 +352,8 @@ function M.open(ctx)
 
   local function doSavePreset()
     local s = readForm()
-    local name = nameEntry.text
-    if name == nil or name:match("^%s*$") then name = store:suggestName(s, unit) end
+    local name = (nameEntry.text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then name = store:suggestName(s, unit) end
     local ok, err = store:put(name, s, unit)
     if not ok then setStatus(err, true) return end
     nameEntry.text = ""

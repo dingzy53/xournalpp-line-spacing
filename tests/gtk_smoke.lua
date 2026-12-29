@@ -63,11 +63,12 @@ check(presets.open(dir):getUnit() == "mm", "preferred unit persisted to disk")
 -- 3. Save preset via popover
 w.saveMenuBtn:clicked(); pump()
 check(w.savePopover.visible, "save popover opens")
-w.nameEntry.text = "Ten mm"
+w.nameEntry.text = "  Ten mm  "
 w.saveBtn:clicked(); pump()
 check(not w.savePopover.visible, "save popover closes after save")
 check(presets.open(dir):get("Ten mm") ~= nil, "preset saved to disk")
 check(presets.open(dir):get("Ten mm").unit == "mm", "preset remembers unit")
+check(w.presetCombo.active_id == "Ten mm", "select saved preset by its trimmed name")
 
 -- 4. Apply to all pages: pdf page skipped
 w.targetCombo.active_id = "all"; pump()
