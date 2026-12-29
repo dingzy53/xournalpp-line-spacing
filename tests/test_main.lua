@@ -152,4 +152,21 @@ return {
     lineSpacingStep(-1)
     T.eq(fake.pages[2].config, "r1=18,af1=234567")
   end },
+
+  { "a partially installed GTK binding falls back to the button dialog", function(T)
+    local _, fake = loadMain(T)
+    local saved = {}
+    for _, mod in ipairs({ "lgi", "LuaGObject" }) do
+      saved[mod] = package.loaded[mod]
+      package.loaded[mod] = { require = function(name)
+        if name == "Gdk" then error("Gdk not installed") end
+        return {}
+      end }
+    end
+    lineSpacingConfigure()
+    for _, mod in ipairs({ "lgi", "LuaGObject" }) do package.loaded[mod] = saved[mod] end
+    T.eq(#fake.dialogs, 1)
+    T.eq(fake.dialogs[1].cb, "__lineSpacingFallbackResponse")
+    T.eq(fake.dialogs[1].error, false)
+  end },
 }
