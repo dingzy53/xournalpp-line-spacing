@@ -133,10 +133,13 @@ function M.toStyle(format, configStr)
       style.color = M.normalizeColor(v)
     elseif k == "f2" then
       style.marginColor = M.normalizeColor(v)
+    elseif k == "af1" then
+      style.darkColor = M.normalizeColor(v)
+    elseif k == "af2" then
+      style.darkMarginColor = M.normalizeColor(v)
     elseif not OWNED[k] then
       style.extra[#style.extra + 1] = { k, v }
     end
-    -- af1/af2 (dark-page colours) are regenerated from f1/f2 on output.
   end
   return style
 end
@@ -171,15 +174,15 @@ function M.fromStyle(style)
   end
 
   local c = M.normalizeColor(style.color)
-  if c then
-    put("f1", colorToConfig(c))
-    put("af1", colorToConfig(c)) -- same colour on dark pages: the user chose it explicitly
-  end
+  local dark = M.normalizeColor(style.darkColor) or c
+  if c then put("f1", colorToConfig(c)) end
+  if dark then put("af1", colorToConfig(dark)) end
 
-  local mc = M.normalizeColor(style.marginColor)
-  if mc and M.hasMarginColor(fmt) then
-    put("f2", colorToConfig(mc))
-    put("af2", colorToConfig(mc))
+  if M.hasMarginColor(fmt) then
+    local mc = M.normalizeColor(style.marginColor)
+    local darkMargin = M.normalizeColor(style.darkMarginColor) or mc
+    if mc then put("f2", colorToConfig(mc)) end
+    if darkMargin then put("af2", colorToConfig(darkMargin)) end
   end
 
   for _, kv in ipairs(style.extra or {}) do

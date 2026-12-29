@@ -140,4 +140,16 @@ return {
     T.ok(ok, err)
     T.eq(require("presets").open(dir):getUnit(), "in")
   end },
+
+  { "Looser and Tighter keep distinct dark-page colours", function(T)
+    local _, fake = loadMain(T, {
+      { format = "lined", config = "r1=18,f1=ff3333,af1=abcdef,f2=999999,af2=456789" },
+      { format = "ruled", config = "r1=20,af1=234567" },
+    })
+    lineSpacingStep(1)
+    T.eq(fake.pages[1].config, "r1=20,f1=ff3333,af1=abcdef,f2=999999,af2=456789")
+    fake.current = 2
+    lineSpacingStep(-1)
+    T.eq(fake.pages[2].config, "r1=18,af1=234567")
+  end },
 }

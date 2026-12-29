@@ -84,11 +84,15 @@ d.window:event(esc); pump()
 check(not dialog.isOpen(), "Escape closes dialog")
 
 fake.current = 3
-fake.pages[3] = { format = "ruled", config = "r1=18,lw=1.5,f1=ff0000" }
+fake.pages[3] = { format = "ruled", config = "r1=18,lw=1.5,f1=ff0000,af1=123456" }
 d = dialog.open(ctx); w = d.widgets; pump()
 check(w.unitCombo.active_id == "mm", "reopened dialog remembers preferred unit")
 check(w.presetCombo.active_id == nil, "custom page leaves preset unselected")
 check(w.appearanceExpander.expanded == true, "appearance expander auto-expands for custom line width/colour")
+w.spacingSpin.value = 8
+check(d.readForm().darkColor == "#123456", "spacing changes keep the dark-page colour")
+w.colorCheck.active = false
+check(d.readForm().darkColor == nil, "clearing the line colour clears its dark variant")
 d.close(); pump()
 
 os.execute("rm -rf " .. dir)

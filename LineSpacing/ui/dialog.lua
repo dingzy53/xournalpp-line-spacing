@@ -265,6 +265,9 @@ function M.open(ctx)
     s.lineWidth = lineWidthSpin.value
     s.color = colorCheck.active and rgbaToHex(colorBtn.rgba) or nil
     s.marginColor = (config.hasMarginColor(fmt) and marginColorCheck.active) and rgbaToHex(marginColorBtn.rgba) or nil
+    -- Keep independent dark-page colours unless the user chose a new colour.
+    if s.color == style.color then s.darkColor = style.darkColor end
+    if s.marginColor == style.marginColor then s.darkMarginColor = style.darkMarginColor end
     return s
   end
 
