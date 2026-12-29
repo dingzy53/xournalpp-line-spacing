@@ -121,4 +121,50 @@ return {
     T.eq(apply.describeResult({ changed = 2, unchanged = 1, skippedBackground = 1 }),
       "2 page(s) changed, 1 already matching, 1 PDF/image page(s) skipped")
   end },
+
+  { "newDocument never edits a blank unsaved page behind the save prompt", function(T)
+    local app, fake = fakeapp.new({ { format = "ruled", config = "r1=17" } })
+    fake.asyncNew = true
+    local tick, result
+    apply.newDocument(app, style30(), function(fn) tick = fn end, function(ok) result = ok end)
+    T.eq(fake.pages[1].config, "r1=17")
+    T.eq(result, nil)
+    T.ok(tick())
+    T.eq(fake.undoCount, 0)
+    fake.finishNew()
+    T.ok(not tick())
+    T.eq(result, true)
+    T.eq(fake.pages[1].config, "r1=30")
+  end },
+
+  { "cancelled newDocument stops watching before another document opens", function(T)
+    local app, fake = fakeapp.new(doc(), 1)
+    fake.asyncNew = true
+    local tick, result
+    local modal = true
+    apply.newDocument(app, style30(), function(fn) tick = fn end, function(ok) result = ok end,
+      function() return modal end)
+    T.ok(tick())
+    modal = false
+    for _ = 1, 5 do if not tick() then break end end
+    T.eq(result, false)
+    T.eq(fake.undoCount, 0)
+  end },
+
+  { "a clean new document can look just like the previous blank page", function(T)
+    local app, fake = fakeapp.new({ { format = "lined", config = "" } })
+    local result
+    apply.newDocument(app, style30(), nil, function(ok) result = ok end, function() return false end)
+    T.eq(result, true)
+    T.eq(fake.pages[1].config, "r1=30")
+  end },
+
+  { "an ignored new-file action leaves custom spacing untouched even without a prompt", function(T)
+    local app, fake = fakeapp.new({ { format = "lined", config = "r1=10" } })
+    app.activateAction = function() end
+    local result
+    apply.newDocument(app, style30(), nil, function(ok) result = ok end, function() return false end)
+    T.eq(fake.pages[1].config, "r1=10")
+    T.eq(result, false)
+  end },
 }

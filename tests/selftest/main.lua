@@ -134,6 +134,21 @@ local function steps()
   local np = apply.snapshot(app)
   check(newResult and newResult[1], "newDocument reported success: " .. tostring(newResult and newResult[2]))
   check(np.count == 1 and np.pages[1].config == "r1=28,m1=-72", "new document page 1: " .. tostring(np.pages[1] and np.pages[1].config))
+  if gtk and newResult and newResult[1] then
+    -- The unsaved page is unannotated, but already has a custom background.
+    lineSpacingNewDocument()
+    coroutine.yield("wait")
+    local cancelled = false
+    for _, w in ipairs(gtk.Gtk.Window.list_toplevels()) do
+      if w.visible and w.modal and gtk.Gtk.Dialog:is_type_of(w) then
+        w:response(gtk.Gtk.ResponseType.CANCEL)
+        cancelled = true
+      end
+    end
+    for _ = 1, 5 do coroutine.yield("wait") end
+    check(cancelled and apply.currentPage(app).config == "r1=28,m1=-72",
+      "cancelling New preserves the unsaved page background")
+  end
   app.activateAction("new-page-after")
   coroutine.yield()
   np = apply.snapshot(app)

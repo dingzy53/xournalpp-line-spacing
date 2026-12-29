@@ -67,14 +67,20 @@ lineSpacingApplyDefault = guarded(function()
 end)
 
 lineSpacingNewDocument = guarded(function()
-  local schedule
+  local schedule, promptOpen
   local gtk = require("ui.gtk").load()
   if gtk then
     schedule = function(fn, ms) gtk.GLib.timeout_add(gtk.GLib.PRIORITY_DEFAULT, ms, fn) end
+    promptOpen = function()
+      for _, w in ipairs(gtk.Gtk.Window.list_toplevels()) do
+        if w.visible and w.modal then return true end
+      end
+      return false
+    end
   end
   apply.newDocument(app, getStore():getDefault().style, schedule, function(ok, msg)
     if not ok and msg then notify(msg, true) end
-  end)
+  end, promptOpen)
 end)
 
 ---------------------------------------------------------------------------
