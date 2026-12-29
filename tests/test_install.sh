@@ -20,7 +20,8 @@ for option in --copy --uninstall ""; do
 done
 mv "$dest" "$root/original"
 
-scripts/install.sh --copy >/dev/null
+scripts/install.sh --copy > "$root/install.log"
+grep -qF '"Line Spacing…"' "$root/install.log"
 diff -r LineSpacing "$dest"
 mkdir "$root/bin"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$root/bin/cp"
