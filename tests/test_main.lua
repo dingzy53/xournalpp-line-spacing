@@ -102,7 +102,7 @@ return {
 
   { "storeWarning passes plain path text without HTML escaping and only shows once", function(T)
     local dir = T.tmpdir() .. "/bad&<dir>"
-    assert(os.execute("mkdir -p '" .. dir .. "'"))
+    T.mkdir(dir)
     local f = assert(io.open(dir .. "/presets.lua", "w"))
     f:write("return {{{ broken")
     f:close()

@@ -240,7 +240,7 @@ return {
   { "a directory in place of the presets file is never moved", function(T)
     local dir = T.tmpdir()
     local path = dir .. "/presets.lua"
-    assert(os.execute("mkdir '" .. path .. "'"))
+    T.mkdir(path)
     local f = assert(io.open(path .. "/file", "w"))
     f:write("keep")
     f:close()
