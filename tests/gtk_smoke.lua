@@ -93,6 +93,13 @@ w.spacingSpin.value = 8
 check(d.readForm().darkColor == "#123456", "spacing changes keep the dark-page colour")
 w.colorCheck.active = false
 check(d.readForm().darkColor == nil, "clearing the line colour clears its dark variant")
+store.save = function() return false, "denied" end
+w.unitCombo.active_id = "pt"; pump()
+check(w.status.label:find("denied", 1, true), "unit preference write errors are visible")
+w.presetCombo.active_id = "Ten mm"; pump()
+w.presetCombo.active_id = "Default (24 pt)"; pump()
+check(w.status.label:find("denied", 1, true), "unit errors from loading presets are visible")
+check(store:getUnit() == "mm", "failed unit changes never update the store")
 d.close(); pump()
 
 os.execute("rm -rf " .. dir)

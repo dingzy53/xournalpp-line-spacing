@@ -410,7 +410,8 @@ function M.open(ctx)
     if updating then return end
     local s = readForm() -- read with the old unit
     unit = unitCombo.active_id or "pt"
-    store:setUnit(unit)
+    local ok, err = store:setUnit(unit)
+    if not ok then setStatus("Could not save the preferred unit. " .. tostring(err), true) end
     style = s
     fillForm()
   end
@@ -430,12 +431,14 @@ function M.open(ctx)
     local p = presetCombo.active_id and store:get(presetCombo.active_id)
     if not p then return end
     style = config.copy(p.style)
-    if p.unit and p.unit ~= unit then
-      unit = p.unit
-      store:setUnit(unit)
-    end
+    unit = p.unit or unit
+    local ok, err = store:setUnit(unit)
     appearanceExpander.expanded = hasCustomAppearance(style)
     fillForm()
+    if not ok then
+      setStatus("Preset loaded. Could not save the preferred unit. " .. tostring(err), true)
+      return
+    end
     setStatus("Preset \"" .. p.name .. "\" loaded into the form. Click Apply to use it.")
   end
 
