@@ -89,7 +89,7 @@ local function sanitizePreset(p)
   if type(p) ~= "table" or type(p.name) ~= "string" or p.name == "" then return nil end
   if type(p.style) ~= "table" then return nil end
   local style = config.copy(p.style)
-  style.extra = type(style.extra) == "table" and style.extra or {}
+  if style.extra == nil then style.extra = {} end
   style.sourceFormat = nil
   if not config.validate(style) then return nil end
   local unit = units.PT_PER[p.unit] and p.unit or "pt"

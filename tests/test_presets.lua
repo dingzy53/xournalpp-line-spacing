@@ -268,4 +268,28 @@ return {
     os.setlocale(saved, "numeric")
     T.ok(ok, err)
   end },
+
+  { "invalid extra fields cannot break matching or inject page settings", function(T)
+    local valid = style(24)
+    valid.extra = { { "future=option", "value" } }
+    local entries = { { name = "valid", style = valid } }
+    for i, extra in ipairs({ { false }, { { "k" } }, { { false, true } },
+        { { "key", "v,r1=9" } }, { { "key,other", "v" } }, "wrong type" }) do
+      local s = style(24)
+      s.extra = extra
+      entries[#entries + 1] = { name = "invalid " .. i, style = s }
+    end
+    local badSide = style(24)
+    badSide.marginSide = {}
+    entries[#entries + 1] = { name = "invalid side", style = badSide }
+    local badMargin = config.defaultStyle("ruled")
+    badMargin.margin = "not a number"
+    entries[#entries + 1] = { name = "invalid margin", style = badMargin }
+    local store = presets.open(nil)
+    store.data = assert(presets.decode(presets.encode({ presets = entries })))
+    T.eq(store:findMatching(style(19)), nil)
+    T.eq(#store:userPresets(), 1)
+    T.eq(store:findMatching(valid).name, "valid")
+    T.eq(store.data.dropped, #entries - 1)
+  end },
 }

@@ -211,9 +211,21 @@ function M.validate(style, pageWidth)
   if not ok then return false, err end
   ok, err = inRange("lineWidth", style.lineWidth, M.LIMITS.lineWidth[1], M.LIMITS.lineWidth[2], "Line width")
   if not ok then return false, err end
-  if M.hasMargin(style.format) and style.margin ~= nil then
-    ok, err = inRange("margin", style.margin, 0, pageWidth or 2000, "Margin")
+  if style.margin ~= nil then
+    ok, err = inRange("margin", style.margin, 0, M.hasMargin(style.format) and pageWidth or 2000, "Margin")
     if not ok then return false, err end
+  end
+  if style.marginSide ~= nil and style.marginSide ~= "left" and style.marginSide ~= "right" then
+    return false, "invalid margin side"
+  end
+  if style.extra ~= nil then
+    if type(style.extra) ~= "table" then return false, "invalid extra settings" end
+    for _, kv in ipairs(style.extra) do
+      if type(kv) ~= "table" or type(kv[1]) ~= "string" or type(kv[2]) ~= "string"
+          or kv[1] == "" or kv[1]:find("[,%z]") or kv[2]:find("[,=%z]") then
+        return false, "invalid extra setting"
+      end
+    end
   end
   if style.color ~= nil and not M.normalizeColor(style.color) then
     return false, "invalid line colour: " .. tostring(style.color)
