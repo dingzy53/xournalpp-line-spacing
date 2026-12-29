@@ -111,8 +111,13 @@ Code layout: `LineSpacing/` is the plugin folder. `config.lua`, `units.lua`, and
 
 ### Releasing
 
-1. Set `version=` in `LineSpacing/plugin.ini` and commit.
-2. Tag that commit with the same version, without a `v`, and push both: `git tag 0.1.0 && git push origin main 0.1.0`.
+1. On `main`, set `version=` in `LineSpacing/plugin.ini` to a new, unused version and commit.
+2. Tag that commit with the same version, without a `v`, and push the branch and tag together.
+
+```sh
+version=$(sed -n 's/^version=//p' LineSpacing/plugin.ini | tr -d '\r')
+git tag "$version" && git push origin main "refs/tags/$version"
+```
 
 The Release workflow runs the tests and publishes `LineSpacing.zip`.
 
