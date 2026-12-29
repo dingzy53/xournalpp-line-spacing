@@ -18,6 +18,33 @@ else
 fi
 dest="$dest_dir/LineSpacing"
 
+safe_destination() (
+  # A link can be unlinked without touching its target. For a copy, check
+  # the plugin marker and reject extra files, including hidden ones.
+  [[ -L "$dest" || ! -e "$dest" ]] && return 0
+  [[ -d "$dest" && -r "$dest" && -x "$dest" && ! "$dest" -ef "$src" ]] || return 1
+  shopt -s dotglob nullglob
+  local item rel
+  local entries=("$dest"/*)
+  [[ ${#entries[@]} == 0 ]] && return 0
+  [[ ! -L "$dest/ui" ]] || return 1
+  for item in "${entries[@]}" "$dest"/ui/*; do
+    rel=${item#"$dest"/}
+    [[ ! -L "$item" ]] || return 1
+    if [[ "$rel" == ui ]]; then
+      [[ -d "$item" && -r "$item" && -x "$item" ]] || return 1
+    else
+      [[ -f "$item" && -f "$src/$rel" ]] || return 1
+    fi
+  done
+  grep -q '^mainfile=main\.lua[[:space:]]*$' "$dest/plugin.ini" && grep -q lineSpacing "$dest/main.lua"
+)
+
+if ! safe_destination; then
+  echo "Refusing to remove $dest. Check for unrelated files or move it aside first." >&2
+  exit 1
+fi
+
 case "${1:-}" in
   --uninstall)
     rm -rf "$dest"
