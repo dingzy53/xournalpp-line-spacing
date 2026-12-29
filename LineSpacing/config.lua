@@ -151,7 +151,7 @@ end
 --- Style -> format, config string.
 -- r1 is always written (explicit is better for users reading the .xopp);
 -- other keys only when they differ from the renderer default.
-function M.fromStyle(style)
+function M.fromStyle(style, extra)
   local fmt = style.format
   assert(M.isSupported(fmt), "unsupported format: " .. tostring(fmt))
   local d = M.DEFAULTS[fmt]
@@ -185,7 +185,7 @@ function M.fromStyle(style)
     if darkMargin then put("af2", colorToConfig(darkMargin)) end
   end
 
-  for _, kv in ipairs(style.extra or {}) do
+  for _, kv in ipairs(extra or style.extra or {}) do
     if not OWNED[kv[1]] then
       put(kv[1], kv[2])
     end

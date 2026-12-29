@@ -215,4 +215,21 @@ return {
     T.eq(fake.undoCount, 0)
     T.eq(fake.current, 3)
   end },
+
+  { "range edits preserve each page's unedited background settings", function(T)
+    local app, fake = fakeapp.new({
+      { format = "graph", config = "r1=20,rm=1,bli=5" },
+      { format = "graph", config = "r1=30,rm=0,other=value" },
+      { format = "graph", config = "r1=21" },
+    })
+    local style = config.toStyle("graph", fake.pages[1].config)
+    style.spacing = 30
+    local r = apply.applyStyle(app, style, "all")
+    T.eq(fake.pages[1].config, "r1=30,rm=1,bli=5")
+    T.eq(fake.pages[2].config, "r1=30,rm=0,other=value")
+    T.eq(fake.pages[3].config, "r1=30")
+    T.eq(r.changed, 2)
+    T.eq(r.unchanged, 1)
+    T.eq(fake.undoCount, 2)
+  end },
 }

@@ -107,14 +107,24 @@ function M.applyPageType(app, format, cfg, target, opts, style)
     local p = snap.pages[n]
     if M.isBackgroundPage(p.format) and not opts.includeBackgrounds then
       result.skippedBackground = result.skippedBackground + 1
-    elseif p.format == format and p.config == cfg then
+      return
+    end
+    local pageConfig = cfg
+    if style and target ~= "current" then
+      -- Extra keys are outside the form. Do not copy the source page's
+      -- private settings over every page in a range.
+      local extra = config.toStyle(p.format, p.config).extra
+      local _, withExtra = config.fromStyle(style, extra)
+      pageConfig = withExtra
+    end
+    if p.format == format and p.config == pageConfig then
       result.unchanged = result.unchanged + 1
     else
       if n ~= snap.current or moved then
         moved = true
         app.setCurrentPage(n)
       end
-      app.changeCurrentPageBackground(format, cfg)
+      app.changeCurrentPageBackground(format, pageConfig)
       result.changed = result.changed + 1
     end
   end
