@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 — 2026-12-30
+
+- Installing, uninstalling and saving presets no longer lose existing files or backups when a step fails.
+- Cancelling New Document no longer changes an unsaved notebook.
+- Preset files are read as data and can no longer run code; malformed settings no longer crash the plugin.
+- Background colours are kept, page ranges update consistently, and number formats of other locales work.
+
 ## 0.1.1 — 2026-12-02
 
 - Simplified the GTK dialog, fallback UI, and plugin menu; removed live preview and unused `.xopt` export code.
