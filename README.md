@@ -80,7 +80,7 @@ Everything is in the **Plugin** menu (or add them to a toolbar via **View → To
 ### Presets and new documents
 
 1. **Presets**: click **Save…**, type a name (or accept the suggested name), and press Enter. Presets and your preferred unit are stored in `~/.config/xournalpp/plugin-settings/LineSpacing/presets.lua`, alongside built-ins such as *College ruled (7.1 mm)* and *Wide ruled (8.7 mm)*.
-2. **New documents**: **Line Spacing: New Document (Default Preset)** runs File → New and applies the ★ preset to the blank first page. Pages you insert afterwards copy the spacing, as long as *Copy last page settings* is on in *Journal → Configure Page Template* (it is by default). If Xournal++ first asks whether to save the current document, the plugin waits for your answer and never changes the old document.
+2. **New documents**: **Line Spacing: New Document (Default Preset)** runs File → New and applies the ★ preset to the blank first page. Pages you insert afterwards copy the spacing, as long as *Copy last page settings* is on in *Journal → Configure Page Template* (it is by default). With GTK bindings, the plugin waits for the save prompt. If it cannot confirm that a new document opened, use **Apply Default Preset** once the new page appears.
 
 The spacing is saved inside the `.xopp` file. Documents reopen with the same lines, even on machines without this plugin.
 
@@ -111,8 +111,13 @@ Code layout: `LineSpacing/` is the plugin folder. `config.lua`, `units.lua`, and
 
 ### Releasing
 
-1. Set `version=` in `LineSpacing/plugin.ini` and commit.
-2. Tag that commit with the same version, without a `v`, and push both: `git tag 0.1.0 && git push origin main 0.1.0`.
+1. On `main`, set `version=` in `LineSpacing/plugin.ini` to a new, unused version and commit.
+2. Tag that commit with the same version, without a `v`, and push the branch and tag together.
+
+```sh
+version=$(sed -n 's/^version=//p' LineSpacing/plugin.ini | tr -d '\r')
+git tag "$version" && git push origin main "refs/tags/$version"
+```
 
 The Release workflow runs the tests and publishes `LineSpacing.zip`.
 

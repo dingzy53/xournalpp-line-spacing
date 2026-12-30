@@ -30,7 +30,7 @@ local app, fake = fakeapp.new({
   { format = "ruled", config = "r1=18,lw=1.5,f1=ff0000" },
 }, 1)
 
-local dir = os.tmpname(); os.remove(dir); os.execute("mkdir -p " .. dir)
+local dir = assert(GLib.dir_make_tmp("line-spacing-XXXXXX"))
 local store = presets.open(dir)
 local ctx = {
   app = app, store = store, gtk = gtk,
@@ -63,11 +63,20 @@ check(presets.open(dir):getUnit() == "mm", "preferred unit persisted to disk")
 -- 3. Save preset via popover
 w.saveMenuBtn:clicked(); pump()
 check(w.savePopover.visible, "save popover opens")
-w.nameEntry.text = "Ten mm"
+w.nameEntry.text = "  Ten mm  "
 w.saveBtn:clicked(); pump()
 check(not w.savePopover.visible, "save popover closes after save")
 check(presets.open(dir):get("Ten mm") ~= nil, "preset saved to disk")
 check(presets.open(dir):get("Ten mm").unit == "mm", "preset remembers unit")
+check(w.presetCombo.active_id == "Ten mm", "select saved preset by its trimmed name")
+w.spacingSpin.value = 11; pump()
+check(w.presetCombo.active_id == nil and not w.defaultBtn.sensitive and not w.deleteBtn.sensitive,
+  "editing spacing disables actions for the previously selected preset")
+w.presetCombo.active_id = "Ten mm"; pump()
+check(math.abs(w.spacingSpin.value - 10) < 0.01, "reselecting the preset restores its spacing")
+w.formatCombo.active_id = "graph"; pump()
+check(w.presetCombo.active_id == nil, "changing paper clears the previous preset")
+w.presetCombo.active_id = "Ten mm"; pump()
 
 -- 4. Apply to all pages: pdf page skipped
 w.targetCombo.active_id = "all"; pump()
@@ -84,13 +93,25 @@ d.window:event(esc); pump()
 check(not dialog.isOpen(), "Escape closes dialog")
 
 fake.current = 3
-fake.pages[3] = { format = "ruled", config = "r1=18,lw=1.5,f1=ff0000" }
+fake.pages[3] = { format = "ruled", config = "r1=18,lw=1.5,f1=ff0000,af1=123456" }
 d = dialog.open(ctx); w = d.widgets; pump()
 check(w.unitCombo.active_id == "mm", "reopened dialog remembers preferred unit")
 check(w.presetCombo.active_id == nil, "custom page leaves preset unselected")
 check(w.appearanceExpander.expanded == true, "appearance expander auto-expands for custom line width/colour")
+w.spacingSpin.value = 8
+check(d.readForm().darkColor == "#123456", "spacing changes keep the dark-page colour")
+w.colorCheck.active = false
+check(d.readForm().darkColor == nil, "clearing the line colour clears its dark variant")
+store.save = function() return false, "denied" end
+w.unitCombo.active_id = "pt"; pump()
+check(w.status.label:find("denied", 1, true), "unit preference write errors are visible")
+w.presetCombo.active_id = "Ten mm"; pump()
+w.presetCombo.active_id = "Default (24 pt)"; pump()
+check(w.status.label:find("denied", 1, true), "unit errors from loading presets are visible")
+check(store:getUnit() == "mm", "failed unit changes never update the store")
 d.close(); pump()
 
-os.execute("rm -rf " .. dir)
+os.remove(dir .. "/" .. presets.FILE_NAME)
+assert(os.remove(dir))
 print(failures == 0 and "ALL OK" or (failures .. " failure(s)"))
 os.exit(failures == 0 and 0 or 1)

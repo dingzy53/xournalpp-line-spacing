@@ -67,10 +67,12 @@ local function steps()
   check(gtk ~= nil, "GTK bindings load inside Xournal++ (" .. tostring(gtk and gtk.binding or err) .. ")")
   if gtk then
     local presets = require("presets")
-    local dir = os.getenv("LS_OUT") .. ".presets"
-    os.execute("mkdir -p '" .. dir .. "'")
+    local dir = os.getenv("LS_OUT") .. ".plugin's presets"
+    assert(gtk.GLib.mkdir_with_parents(dir, 448) == 0, "cannot create test settings folder")
+    local store = presets.open(dir, app.glib_rename)
+    check(store:setUnit("in"), "write initial presets with host rename")
     local d = require("ui.dialog").open({
-      app = app, gtk = gtk, store = presets.open(dir),
+      app = app, gtk = gtk, store = store,
       notify = function(m) log("     notify: " .. m) end,
     })
     coroutine.yield()
@@ -104,7 +106,20 @@ local function steps()
 
   -- 5. persist
   app.activateAction("save")
-  coroutine.yield("wait")
+  -- Saving is asynchronous. While the title still has the modified marker,
+  -- Xournal++ can ignore the following new-file action.
+  for _ = 1, 20 do
+    coroutine.yield("wait")
+    local saving = false
+    if gtk then
+      for _, w in ipairs(gtk.Gtk.Window.list_toplevels()) do
+        if w.visible and gtk.Gtk.ApplicationWindow:is_type_of(w) and (w.title or ""):sub(1, 1) == "*" then
+          saving = true
+        end
+      end
+    end
+    if not saving then break end
+  end
 
   -- 6. new document with a style (saved doc -> no prompt -> synchronous)
   local g = require("ui.gtk").load()
@@ -119,6 +134,21 @@ local function steps()
   local np = apply.snapshot(app)
   check(newResult and newResult[1], "newDocument reported success: " .. tostring(newResult and newResult[2]))
   check(np.count == 1 and np.pages[1].config == "r1=28,m1=-72", "new document page 1: " .. tostring(np.pages[1] and np.pages[1].config))
+  if gtk and newResult and newResult[1] then
+    -- The unsaved page is unannotated, but already has a custom background.
+    lineSpacingNewDocument()
+    coroutine.yield("wait")
+    local cancelled = false
+    for _, w in ipairs(gtk.Gtk.Window.list_toplevels()) do
+      if w.visible and w.modal and gtk.Gtk.Dialog:is_type_of(w) then
+        w:response(gtk.Gtk.ResponseType.CANCEL)
+        cancelled = true
+      end
+    end
+    for _ = 1, 5 do coroutine.yield("wait") end
+    check(cancelled and apply.currentPage(app).config == "r1=28,m1=-72",
+      "cancelling New preserves the unsaved page background")
+  end
   app.activateAction("new-page-after")
   coroutine.yield()
   np = apply.snapshot(app)

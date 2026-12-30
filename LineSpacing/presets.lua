@@ -3,8 +3,7 @@
 --
 -- Named presets ("templates") of background styles, persisted as a Lua table literal.
 --
--- The file is loaded with an empty environment and text mode only, so a tampered
--- presets file cannot call os/io functions. Writes go to a temp file + rename.
+-- Read only the literals written by serialize. Writes use a temp file + rename.
 local config = require("config")
 local units = require("units")
 
@@ -52,7 +51,7 @@ local function serialize(v, indent)
   elseif t == "number" then
     if v ~= v or v == math.huge or v == -math.huge then return "0" end
     if math.type(v) == "integer" then return tostring(v) end
-    return string.format("%.17g", v)
+    return (string.format("%.17g", v):gsub(",", "."))
   elseif t == "boolean" then
     return tostring(v)
   elseif t == "table" then
@@ -90,18 +89,88 @@ local function sanitizePreset(p)
   if type(p) ~= "table" or type(p.name) ~= "string" or p.name == "" then return nil end
   if type(p.style) ~= "table" then return nil end
   local style = config.copy(p.style)
-  style.extra = type(style.extra) == "table" and style.extra or {}
+  if style.extra == nil then style.extra = {} end
   style.sourceFormat = nil
   if not config.validate(style) then return nil end
   local unit = units.PT_PER[p.unit] and p.unit or "pt"
   return { name = p.name, style = style, unit = unit }
 end
 
+-- Even an empty Lua environment allows loops and function calls. Parse the
+-- generated subset directly, including %q escapes, without executing the file.
+local function parseData(text)
+  local pos = 1
+  local function take(pattern)
+    local first, last = text:find("^" .. pattern, pos)
+    if first then
+      pos = last + 1
+      return text:sub(first, last)
+    end
+  end
+  local function skip()
+    repeat take("%s*") until not take("%-%-[^\r\n]*")
+  end
+  local escapes = { a = "\a", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t",
+    v = "\v", ["\\"] = "\\", ['"'] = '"', ["'"] = "'", ["\n"] = "\n" }
+  local function quoted(quote)
+    local parts = {}
+    while true do
+      parts[#parts + 1] = take("[^" .. quote .. "\\\r\n]*")
+      if take(quote) then return table.concat(parts) end
+      assert(take("\\"), "unterminated string")
+      local digits = take("%d%d?%d?")
+      if digits then
+        parts[#parts + 1] = string.char(tonumber(digits))
+      elseif take("\r\n?") then
+        parts[#parts + 1] = "\n"
+      else
+        parts[#parts + 1] = assert(escapes[take(".")], "invalid string escape")
+      end
+    end
+  end
+  local function value(depth)
+    assert(depth < 32, "preset nesting too deep")
+    skip()
+    local quote = take("['\"]")
+    if quote then return quoted(quote) end
+    if take("true") then return true end
+    if take("false") then return false end
+    if not take("{") then
+      return assert(tonumber(take("[+%-%d.eE]+") or ""), "expected a preset value")
+    end
+    local result, index = {}, 1
+    skip()
+    while not take("}") do
+      local key = take("[%a_][%w_]*%s*=")
+      if key then
+        key = key:match("^[%w_]+")
+      elseif take("%[") then
+        key = value(depth + 1)
+        skip()
+        assert(take("%]%s*="), "expected ] =")
+      else
+        key, index = index, index + 1
+      end
+      result[key] = value(depth + 1)
+      skip()
+      if take("}") then break end
+      assert(take("[,;]"), "expected a field separator")
+      skip()
+    end
+    return result
+  end
+  skip()
+  assert(take("return"), "expected return")
+  local data = value(1)
+  skip()
+  if take(";") then skip() end
+  assert(pos > #text, "unexpected text after presets")
+  return data
+end
+
 --- Parse file text. Returns data table or nil, err.
 function M.decode(text)
-  local chunk, err = load(text, "=presets", "t", {})
-  if not chunk then return nil, err end
-  local ok, data = pcall(chunk)
+  local ok, data = pcall(parseData, text)
   if not ok then return nil, data end
   if type(data) ~= "table" or type(data.presets) ~= "table" then
     return nil, "presets file has no 'presets' table"
@@ -143,11 +212,21 @@ end
 local Store = {}
 Store.__index = Store
 
+-- Keep the file beside the destination for atomic rename, with a different
+-- name for each writer. POSIX tmpname also creates a placeholder.
+local function uniquePath(base)
+  local ok, token = pcall(os.tmpname)
+  if not ok then return nil, token end
+  if package.config:sub(1, 1) == "/" then os.remove(token) end
+  return base .. "-" .. token:match("[^/\\]+$")
+end
+
 --- Open (or create) the preset store in directory `dir`.
--- Returns store, warning (warning set if an existing file was unreadable and backed up).
-function M.open(dir)
+-- Returns store, warning. A failed read or backup leaves the store read-only.
+function M.open(dir, replace)
   local self = setmetatable({
     path = dir and (dir .. "/" .. M.FILE_NAME) or nil,
+    replace = replace, -- Xournal++ can replace an existing target on Windows.
     data = { version = M.VERSION, unit = "pt", presets = {} },
   }, Store)
   local warning = self:load()
@@ -156,14 +235,25 @@ end
 
 function Store:load()
   if not self.path then return nil end
-  local f = io.open(self.path, "r")
-  if not f then return nil end -- first run
-  local text = f:read("a")
+  self.saveError = nil
+  local function protect(message)
+    self.saveError = message .. ". Preset changes cannot be saved."
+    return self.saveError
+  end
+  local f, err, code = io.open(self.path, "r")
+  if not f then
+    if code == 2 then return nil end -- ENOENT on first run
+    return protect("Could not open presets: " .. tostring(err))
+  end
+  local text, readErr = f:read("a")
   f:close()
+  if not text then return protect("Could not read presets: " .. tostring(readErr)) end
   local data, err = M.decode(text)
   if not data then
-    local backup = self.path .. ".bak-" .. os.date("%Y%m%d-%H%M%S")
-    os.rename(self.path, backup)
+    local backup, reason = uniquePath(self.path .. ".bak-" .. os.date("%Y%m%d-%H%M%S"))
+    if not backup then return protect("Could not create preset backup: " .. tostring(reason)) end
+    local moved, moveErr = os.rename(self.path, backup)
+    if not moved then return protect("Could not back up presets: " .. tostring(moveErr)) end
     self.data = { version = M.VERSION, unit = "pt", presets = {} }
     return "Presets file was unreadable (" .. tostring(err) .. "). Moved to " .. backup
   end
@@ -174,19 +264,26 @@ function Store:load()
   return nil
 end
 
-function Store:save()
-  if not self.path then return true end
-  local tmp = self.path .. ".tmp"
+function Store:save(data)
+  if self.saveError then return false, self.saveError end
+  data = data or self.data
+  if not self.path then self.data = data; return true end
+  local tmp, reason = uniquePath(self.path .. ".tmp")
+  if not tmp then return false, reason end
   local f, err = io.open(tmp, "w")
   if not f then return false, err end
-  local ok, werr = f:write(M.encode(self.data))
-  f:close()
-  if not ok then
+  local written, werr = f:write(M.encode(data))
+  local closed, cerr = f:close()
+  if not written or not closed then
     os.remove(tmp)
-    return false, werr
+    return false, werr or cerr
   end
-  local rok, rerr = os.rename(tmp, self.path)
-  if not rok then return false, rerr end
+  local rok, rerr = (self.replace or os.rename)(tmp, self.path)
+  if not rok then
+    os.remove(tmp)
+    return false, rerr
+  end
+  self.data = data
   return true
 end
 
@@ -227,17 +324,19 @@ function Store:put(name, style, unit)
   local clean = config.copy(style)
   clean.sourceFormat = nil
   local p = { name = name, style = clean, unit = units.PT_PER[unit] and unit or "pt" }
-  local i = indexOf(self.data.presets, name)
-  if i then self.data.presets[i] = p else self.data.presets[#self.data.presets + 1] = p end
-  return self:save()
+  local data = config.copy(self.data)
+  local i = indexOf(data.presets, name)
+  data.presets[i or #data.presets + 1] = p
+  return self:save(data)
 end
 
 function Store:remove(name)
   local i = indexOf(self.data.presets, name)
   if not i then return false, "No user preset named \"" .. tostring(name) .. "\"" end
-  table.remove(self.data.presets, i)
-  if self.data.default == name then self.data.default = nil end
-  return self:save()
+  local data = config.copy(self.data)
+  table.remove(data.presets, i)
+  if data.default == name then data.default = nil end
+  return self:save(data)
 end
 
 function Store:getUnit()
@@ -247,14 +346,16 @@ end
 function Store:setUnit(unit)
   if not units.PT_PER[unit] then return false, "Unknown unit" end
   if self.data.unit == unit then return true end
-  self.data.unit = unit
-  return self:save()
+  local data = config.copy(self.data)
+  data.unit = unit
+  return self:save(data)
 end
 
 function Store:setDefault(name)
   if name ~= nil and not self:get(name) then return false, "Unknown preset" end
-  self.data.default = name
-  return self:save()
+  local data = config.copy(self.data)
+  data.default = name
+  return self:save(data)
 end
 
 function Store:getDefault()

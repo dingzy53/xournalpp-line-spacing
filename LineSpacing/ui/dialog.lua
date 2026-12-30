@@ -265,6 +265,9 @@ function M.open(ctx)
     s.lineWidth = lineWidthSpin.value
     s.color = colorCheck.active and rgbaToHex(colorBtn.rgba) or nil
     s.marginColor = (config.hasMarginColor(fmt) and marginColorCheck.active) and rgbaToHex(marginColorBtn.rgba) or nil
+    -- Keep independent dark-page colours unless the user chose a new colour.
+    if s.color == style.color then s.darkColor = style.darkColor end
+    if s.marginColor == style.marginColor then s.darkMarginColor = style.darkMarginColor end
     return s
   end
 
@@ -325,8 +328,6 @@ function M.open(ctx)
 
   local function doApply()
     local s = readForm()
-    local ok, err = config.validate(s, pageWidth())
-    if not ok then setStatus(err, true) return end
     local target = targetCombo.active_id or "current"
     if target == "range" then target = { from = fromSpin.value, to = toSpin.value } end
     local r, aerr = apply.applyStyle(app, s, target, { includeBackgrounds = includeBgCheck.active })
@@ -351,8 +352,8 @@ function M.open(ctx)
 
   local function doSavePreset()
     local s = readForm()
-    local name = nameEntry.text
-    if name == nil or name:match("^%s*$") then name = store:suggestName(s, unit) end
+    local name = (nameEntry.text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then name = store:suggestName(s, unit) end
     local ok, err = store:put(name, s, unit)
     if not ok then setStatus(err, true) return end
     nameEntry.text = ""
@@ -391,6 +392,7 @@ function M.open(ctx)
   ---------------------------------------------------------------------------
   local function onFormChanged()
     if updating then return end
+    presetCombo.active = -1
     updateSensitivity()
     local s = readForm()
     spacingPtLabel.label = unit == "pt" and "" or ("= " .. units.format(s.spacing, "pt"))
@@ -398,6 +400,7 @@ function M.open(ctx)
 
   function formatCombo:on_changed()
     if updating then return end
+    presetCombo.active = -1
     local s = readForm()
     local d = config.DEFAULTS[s.format]
     if d.margin ~= nil and not config.hasMargin(style.format) then s.margin = d.margin end
@@ -409,7 +412,8 @@ function M.open(ctx)
     if updating then return end
     local s = readForm() -- read with the old unit
     unit = unitCombo.active_id or "pt"
-    store:setUnit(unit)
+    local ok, err = store:setUnit(unit)
+    if not ok then setStatus("Could not save the preferred unit. " .. tostring(err), true) end
     style = s
     fillForm()
   end
@@ -429,12 +433,14 @@ function M.open(ctx)
     local p = presetCombo.active_id and store:get(presetCombo.active_id)
     if not p then return end
     style = config.copy(p.style)
-    if p.unit and p.unit ~= unit then
-      unit = p.unit
-      store:setUnit(unit)
-    end
+    unit = p.unit or unit
+    local ok, err = store:setUnit(unit)
     appearanceExpander.expanded = hasCustomAppearance(style)
     fillForm()
+    if not ok then
+      setStatus("Preset loaded. Could not save the preferred unit. " .. tostring(err), true)
+      return
+    end
     setStatus("Preset \"" .. p.name .. "\" loaded into the form. Click Apply to use it.")
   end
 

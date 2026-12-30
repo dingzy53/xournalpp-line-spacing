@@ -68,7 +68,7 @@ end
 
 --- Compact, locale-independent number formatting: 24 -> "24", 20.1259842 -> "20.126".
 function M.formatNumber(n)
-  local s = string.format("%.4f", n)
+  local s = string.format("%.4f", n):gsub(",", ".")
   s = s:gsub("(%.%d-)0+$", "%1"):gsub("%.$", "")
   if s == "-0" then s = "0" end
   return s
@@ -133,10 +133,13 @@ function M.toStyle(format, configStr)
       style.color = M.normalizeColor(v)
     elseif k == "f2" then
       style.marginColor = M.normalizeColor(v)
+    elseif k == "af1" then
+      style.darkColor = M.normalizeColor(v)
+    elseif k == "af2" then
+      style.darkMarginColor = M.normalizeColor(v)
     elseif not OWNED[k] then
       style.extra[#style.extra + 1] = { k, v }
     end
-    -- af1/af2 (dark-page colours) are regenerated from f1/f2 on output.
   end
   return style
 end
@@ -148,7 +151,7 @@ end
 --- Style -> format, config string.
 -- r1 is always written (explicit is better for users reading the .xopp);
 -- other keys only when they differ from the renderer default.
-function M.fromStyle(style)
+function M.fromStyle(style, extra)
   local fmt = style.format
   assert(M.isSupported(fmt), "unsupported format: " .. tostring(fmt))
   local d = M.DEFAULTS[fmt]
@@ -171,18 +174,18 @@ function M.fromStyle(style)
   end
 
   local c = M.normalizeColor(style.color)
-  if c then
-    put("f1", colorToConfig(c))
-    put("af1", colorToConfig(c)) -- same colour on dark pages: the user chose it explicitly
+  local dark = M.normalizeColor(style.darkColor) or c
+  if c then put("f1", colorToConfig(c)) end
+  if dark then put("af1", colorToConfig(dark)) end
+
+  if M.hasMarginColor(fmt) then
+    local mc = M.normalizeColor(style.marginColor)
+    local darkMargin = M.normalizeColor(style.darkMarginColor) or mc
+    if mc then put("f2", colorToConfig(mc)) end
+    if darkMargin then put("af2", colorToConfig(darkMargin)) end
   end
 
-  local mc = M.normalizeColor(style.marginColor)
-  if mc and M.hasMarginColor(fmt) then
-    put("f2", colorToConfig(mc))
-    put("af2", colorToConfig(mc))
-  end
-
-  for _, kv in ipairs(style.extra or {}) do
+  for _, kv in ipairs(extra or style.extra or {}) do
     if not OWNED[kv[1]] then
       put(kv[1], kv[2])
     end
@@ -211,9 +214,21 @@ function M.validate(style, pageWidth)
   if not ok then return false, err end
   ok, err = inRange("lineWidth", style.lineWidth, M.LIMITS.lineWidth[1], M.LIMITS.lineWidth[2], "Line width")
   if not ok then return false, err end
-  if M.hasMargin(style.format) and style.margin ~= nil then
-    ok, err = inRange("margin", style.margin, 0, pageWidth or 2000, "Margin")
+  if style.margin ~= nil then
+    ok, err = inRange("margin", style.margin, 0, M.hasMargin(style.format) and pageWidth or 2000, "Margin")
     if not ok then return false, err end
+  end
+  if style.marginSide ~= nil and style.marginSide ~= "left" and style.marginSide ~= "right" then
+    return false, "invalid margin side"
+  end
+  if style.extra ~= nil then
+    if type(style.extra) ~= "table" then return false, "invalid extra settings" end
+    for _, kv in ipairs(style.extra) do
+      if type(kv) ~= "table" or type(kv[1]) ~= "string" or type(kv[2]) ~= "string"
+          or kv[1] == "" or kv[1]:find("[,%z]") or kv[2]:find("[,=%z]") then
+        return false, "invalid extra setting"
+      end
+    end
   end
   if style.color ~= nil and not M.normalizeColor(style.color) then
     return false, "invalid line colour: " .. tostring(style.color)

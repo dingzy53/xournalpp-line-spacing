@@ -102,7 +102,7 @@ return {
 
   { "storeWarning passes plain path text without HTML escaping and only shows once", function(T)
     local dir = T.tmpdir() .. "/bad&<dir>"
-    assert(os.execute("mkdir -p '" .. dir .. "'"))
+    T.mkdir(dir)
     local f = assert(io.open(dir .. "/presets.lua", "w"))
     f:write("return {{{ broken")
     f:close()
@@ -116,5 +116,69 @@ return {
 
     lineSpacingConfigure()
     T.eq(#fake.dialogs, 3, "warning not repeated")
+  end },
+
+  { "saving twice uses the host replacement API when CRT rename cannot overwrite", function(T)
+    local dir = T.tmpdir()
+    local app = loadMain(T, nil, 1, { noGtk = true, configDir = dir })
+    local store
+    package.loaded["ui.fallback"].open = function(ctx) store = ctx.store end
+    local rename = os.rename
+    app.glib_rename = function(from, to)
+      return rename(from, to)
+    end
+    os.rename = function(from, to)
+      local f = io.open(to, "r")
+      if f then f:close(); return nil, "target already exists" end
+      return rename(from, to)
+    end
+    lineSpacingConfigure()
+    local first = store:setUnit("mm")
+    local ok, err = store:setUnit("in")
+    os.rename = rename
+    T.ok(first)
+    T.ok(ok, err)
+    T.eq(require("presets").open(dir):getUnit(), "in")
+  end },
+
+  { "Looser and Tighter keep distinct dark-page colours", function(T)
+    local _, fake = loadMain(T, {
+      { format = "lined", config = "r1=18,f1=ff3333,af1=abcdef,f2=999999,af2=456789" },
+      { format = "ruled", config = "r1=20,af1=234567" },
+    })
+    lineSpacingStep(1)
+    T.eq(fake.pages[1].config, "r1=20,f1=ff3333,af1=abcdef,f2=999999,af2=456789")
+    fake.current = 2
+    lineSpacingStep(-1)
+    T.eq(fake.pages[2].config, "r1=18,af1=234567")
+  end },
+
+  { "a partially installed GTK binding falls back to the button dialog", function(T)
+    local _, fake = loadMain(T)
+    local saved = {}
+    for _, mod in ipairs({ "lgi", "LuaGObject" }) do
+      saved[mod] = package.loaded[mod]
+      package.loaded[mod] = { require = function(name)
+        if name == "Gdk" then error("Gdk not installed") end
+        return {}
+      end }
+    end
+    lineSpacingConfigure()
+    for _, mod in ipairs({ "lgi", "LuaGObject" }) do package.loaded[mod] = saved[mod] end
+    T.eq(#fake.dialogs, 1)
+    T.eq(fake.dialogs[1].cb, "__lineSpacingFallbackResponse")
+    T.eq(fake.dialogs[1].error, false)
+  end },
+
+  { "an unavailable config folder must not pretend changes were saved", function(T)
+    local app, fake = loadMain(T, nil, 1, { noGtk = true })
+    app.getFolder = function() error("configuration unavailable") end
+    local store
+    package.loaded["ui.fallback"].open = function(ctx) store = ctx.store end
+    lineSpacingConfigure()
+    T.ok(not store:setUnit("mm"))
+    T.eq(store:getUnit(), "pt")
+    T.ok(store:getDefault())
+    T.ok(fake.dialogs[1] and fake.dialogs[1].error)
   end },
 }

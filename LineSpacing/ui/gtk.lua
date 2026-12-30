@@ -10,11 +10,14 @@ local M = {}
 local cached, cachedErr
 
 local function try(modname)
-  local ok, lgi = pcall(require, modname)
-  if not ok then return nil, modname .. ": " .. tostring(lgi):match("^[^\n]*") end
-  local okGtk, Gtk = pcall(lgi.require, "Gtk", "3.0")
-  if not okGtk then return nil, modname .. " (Gtk 3.0): " .. tostring(Gtk):match("^[^\n]*") end
-  return { lgi = lgi, Gtk = Gtk, Gdk = lgi.require("Gdk", "3.0"), GLib = lgi.GLib, binding = modname }
+  local ok, binding = pcall(function()
+    local lgi = require(modname)
+    local Gtk = assert(lgi.require("Gtk", "3.0"))
+    local Gdk = assert(lgi.require("Gdk", "3.0"))
+    return { lgi = lgi, Gtk = Gtk, Gdk = Gdk, GLib = assert(lgi.GLib), binding = modname }
+  end)
+  if not ok then return nil, modname .. ": " .. tostring(binding):match("^[^\n]*") end
+  return binding
 end
 
 function M.load()

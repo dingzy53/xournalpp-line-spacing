@@ -84,7 +84,7 @@ end
 --- Apply a page type to pages.
 -- opts.includeBackgrounds: also replace PDF/image backgrounds (default false)
 -- Returns { changed = n, skippedBackground = n, unchanged = n }
-function M.applyPageType(app, format, cfg, target, opts)
+function M.applyPageType(app, format, cfg, target, opts, style)
   opts = opts or {}
   local snap = M.snapshot(app)
   local pagesToVisit = M.resolveTarget(target, snap)
@@ -92,25 +92,62 @@ function M.applyPageType(app, format, cfg, target, opts)
   local original = snap.current
   local moved = false
 
-  for _, n in ipairs(pagesToVisit) do
+  -- Mixed-size notebooks may have narrower pages later in the range.
+  if style and config.hasMargin(format) then
+    for _, n in ipairs(pagesToVisit) do
+      local p = snap.pages[n]
+      if opts.includeBackgrounds or not M.isBackgroundPage(p.format) then
+        local ok, err = config.validate(style, p.width)
+        if not ok then return nil, string.format("Page %d: %s", n, err) end
+      end
+    end
+  end
+
+  local function visit(n)
     local p = snap.pages[n]
     if M.isBackgroundPage(p.format) and not opts.includeBackgrounds then
       result.skippedBackground = result.skippedBackground + 1
-    elseif p.format == format and p.config == cfg then
+      return
+    end
+    local pageConfig = cfg
+    if style and target ~= "current" then
+      -- Extra keys are outside the form. Do not copy the source page's
+      -- private settings over every page in a range.
+      local extra = config.toStyle(p.format, p.config).extra
+      local _, withExtra = config.fromStyle(style, extra)
+      pageConfig = withExtra
+    end
+    if p.format == format and p.config == pageConfig then
       result.unchanged = result.unchanged + 1
     else
       if n ~= snap.current or moved then
-        app.setCurrentPage(n)
         moved = true
+        app.setCurrentPage(n)
       end
-      app.changeCurrentPageBackground(format, cfg)
+      app.changeCurrentPageBackground(format, pageConfig)
       result.changed = result.changed + 1
     end
   end
 
+  local failure
+  for _, n in ipairs(pagesToVisit) do
+    local ok, err = pcall(visit, n)
+    if not ok then
+      failure = string.format("Page %d: %s", n, tostring(err))
+      break
+    end
+  end
   if moved then
-    app.setCurrentPage(original)
-    if app.scrollToPage then app.scrollToPage(original) end
+    local ok, err = pcall(function()
+      app.setCurrentPage(original)
+      if app.scrollToPage then app.scrollToPage(original) end
+    end)
+    if not ok then
+      failure = (failure and failure .. "\n" or "") .. "Could not restore page: " .. tostring(err)
+    end
+  end
+  if failure then
+    return nil, string.format("%s\n%d page(s) changed.", failure, result.changed)
   end
   return result
 end
@@ -120,7 +157,7 @@ function M.applyStyle(app, style, target, opts)
   local ok, err = config.validate(style)
   if not ok then return nil, err end
   local format, cfg = config.fromStyle(style)
-  return M.applyPageType(app, format, cfg, target, opts)
+  return M.applyPageType(app, format, cfg, target, opts, style)
 end
 
 --- Check that the running Xournal++ honoured the config argument on the current page.
@@ -131,15 +168,25 @@ function M.verifyCurrent(app, format, cfg)
   return false, p and (p.format .. " / " .. p.config) or "no page"
 end
 
---- True if the open document is a fresh one: never saved, one page, nothing drawn,
--- not a PDF/image background. Safe to restyle without touching user content.
-function M.isBlankUntitled(app)
+local function blankPage(app)
   local doc = app.getDocumentStructure()
   local pages = doc.pages or {}
-  if (doc.xoppFilename or "") ~= "" or (doc.pdfBackgroundFilename or "") ~= "" then return false end
-  if #pages ~= 1 then return false end
+  if (doc.xoppFilename or "") ~= "" or (doc.pdfBackgroundFilename or "") ~= "" then return nil end
+  if #pages ~= 1 then return nil end
   local p = pages[1]
-  return not p.isAnnotated and not M.isBackgroundPage(p.pageTypeFormat)
+  if not p.isAnnotated and not M.isBackgroundPage(p.pageTypeFormat) then return p end
+end
+
+function M.isBlankUntitled(app)
+  return blankPage(app) ~= nil
+end
+
+-- The API has no document ID. A modified untitled document with only
+-- background changes also looks blank, even while the save prompt is open.
+local function samePage(a, b)
+  return a and a.pageTypeFormat == b.pageTypeFormat and a.pageTypeConfig == b.pageTypeConfig
+    and a.pageWidth == b.pageWidth and a.pageHeight == b.pageHeight
+    and a.backgroundColor == b.backgroundColor
 end
 
 --- Create a new document (File → New) and give its first page `style`.
@@ -150,16 +197,27 @@ end
 -- returns true to keep waiting. `done(ok, msg)` is called with the outcome.
 -- The style is only ever applied to a blank, untitled, single-page document.
 -- (Pages inserted later copy it when "Copy last page settings" is on.)
-function M.newDocument(app, style, schedule, done)
+function M.newDocument(app, style, schedule, done, promptOpen)
   local ok, err = config.validate(style)
   if not ok then done(false, err) return end
 
+  local previous = blankPage(app)
   app.activateAction("new-file")
+  local prompted, idle = false, 0
 
   local function tryApply()
-    if not M.isBlankUntitled(app) then return false end
-    M.applyStyle(app, style, "current", { includeBackgrounds = false })
-    done(true, "New document created.")
+    if promptOpen and promptOpen() then
+      prompted, idle = true, 0
+      return false
+    end
+    idle = idle + 1
+    local page = blankPage(app)
+    if not page then return false end
+    if samePage(previous, page) and (prompted or not promptOpen or (page.pageTypeConfig or "") ~= "") then
+      return false
+    end
+    local result, applyErr = M.applyStyle(app, style, "current", { includeBackgrounds = false })
+    done(result ~= nil, applyErr or "New document created.")
     return true
   end
 
@@ -173,7 +231,8 @@ function M.newDocument(app, style, schedule, done)
   schedule(function()
     if tryApply() then return false end
     waited = waited + step
-    if waited >= limit then
+    -- Stop after cancellation instead of changing some later blank document.
+    if waited >= limit or (promptOpen and idle >= 4) then
       done(false, nil) -- user most likely cancelled the save prompt; stay quiet
       return false
     end

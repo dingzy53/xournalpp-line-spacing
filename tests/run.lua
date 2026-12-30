@@ -26,11 +26,25 @@ function T.ok(v, msg)
   if not v then error(msg or "expected truthy value", 2) end
 end
 
+local function quote(path)
+  return "'" .. path:gsub("'", "'\\''") .. "'"
+end
+
+-- Reserve one private tree for this run. Reusing an unlinked tmpname
+-- would leave a window for another process to claim the same directory.
+local pipe = assert(io.popen('mktemp -d "${TMPDIR:-/tmp}/line-spacing.XXXXXXXXXX"'))
+local temp = pipe:read("a"):gsub("\n$", "")
+assert(pipe:close() and temp:match("/line%-spacing%.%w+$"), "mktemp failed")
+local count = 0
+
+function T.mkdir(path)
+  assert(os.execute("mkdir -- " .. quote(path)))
+  return path
+end
+
 function T.tmpdir()
-  local p = os.tmpname()
-  os.remove(p)
-  assert(os.execute("mkdir -p '" .. p .. "'"))
-  return p
+  count = count + 1
+  return T.mkdir(temp .. "/" .. count)
 end
 
 function T.readFile(path)
@@ -54,5 +68,6 @@ for _, name in ipairs(files) do
   end
 end
 
+assert(os.execute("rm -rf -- " .. quote(temp)))
 print(string.format("%d passed, %d failed", T.passed, T.failed))
 os.exit(T.failed == 0 and 0 or 1)

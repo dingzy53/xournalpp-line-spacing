@@ -19,6 +19,6 @@ frame:add(content)
 off:add(frame)
 off:show_all()
 for _ = 1, 50 do while Gtk.events_pending() do Gtk.main_iteration() end end
-os.execute("mkdir -p '" .. root .. "/docs/images'")
-off:get_pixbuf():savev(root .. "/docs/images/hero.png", "png", {}, {})
+assert(gtk.GLib.mkdir_with_parents(root .. "/docs/images", 493) == 0, "cannot create docs/images")
+assert(off:get_pixbuf():savev(root .. "/docs/images/hero.png", "png", {}, {}))
 d.close()
